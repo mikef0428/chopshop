@@ -24,7 +24,7 @@ from ..config import load as load_settings
 from ..db import store
 from ..db.models import Clip, Export, Job, Source, new_id, utcnow
 from ..db.models import Transcript as TranscriptRow
-from ..providers import build_provider, detection_config
+from ..providers import build_chain, detection_config
 from . import Stage, captions, export, ffmpeg, highlights, prepare, transcribe
 from .prepare import Silence
 from .reframe import ReframeConfig, build_crop_path
@@ -331,8 +331,7 @@ class PipelineRunner:
             self._finish_stage(stage)
             return existing
 
-        provider_name = self.job.provider or self.settings.active_provider
-        provider = build_provider(provider_name, self.settings)
+        provider = build_chain(self.settings, first=self.job.provider or None)
         config = detection_config(self.settings)
 
         model = getattr(provider, "model", "") or ""

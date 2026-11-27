@@ -135,7 +135,7 @@ async def detect(
     cancelled: Callable[[], bool] | None = None,
 ) -> list[Clip]:
     """Run detection across the whole transcript and return ranked clips."""
-    is_local = provider.name == "ollama"
+    is_local = provider.is_local
     windows = build_windows(transcript, window_s=LOCAL_WINDOW_S if is_local else WINDOW_S)
     if not windows:
         raise HighlightError("The transcript is empty, so there is nothing to clip.")

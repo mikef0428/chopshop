@@ -20,9 +20,9 @@ import logging
 import os
 import stat
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, get_args
 
-from pydantic import BaseModel, Field, PrivateAttr
+from pydantic import BaseModel, Field, PrivateAttr, model_validator
 
 from . import paths
 
@@ -46,6 +46,10 @@ HF_TOKEN_KEY = "huggingface_token"
 class ProviderSettings(BaseModel):
     """Per-provider configuration. The API key itself is never stored here."""
 
+    #: Which adapter to use ("openai", "ollama", ...). Empty means the entry's own
+    #: key, so a second OpenAI-compatible vendor is ``providers["groq"]`` with
+    #: ``kind="openai"``; its API key is the secret named ``groq``.
+    kind: str = ""
     model: str = ""
     #: Only meaningful for the OpenAI-compatible provider. Pointing this at
     #: OpenRouter, Groq, DeepSeek, or a local LM Studio server is the supported
@@ -97,7 +101,9 @@ class ExportSettings(BaseModel):
 class Settings(BaseModel):
     """Top-level persisted settings."""
 
-    active_provider: ProviderName = "anthropic"
+    active_provider: str = "anthropic"
+    #: Clip-picking avenues, cheapest first. Empty means just ``active_provider``.
+    highlight_chain: list[str] = Field(default_factory=list)
     providers: dict[str, ProviderSettings] = Field(
         default_factory=lambda: {
             "anthropic": ProviderSettings(model="claude-sonnet-5-5"),
@@ -120,6 +126,17 @@ class Settings(BaseModel):
     _fallback_secrets: dict[str, str] = PrivateAttr(default_factory=dict)
 
     model_config = {"extra": "ignore"}
+
+    @model_validator(mode="after")
+    def _names_must_exist(self) -> Settings:
+        # active_provider may also be a built-in absent from a hand-edited providers dict.
+        for name, extra in [(n, ()) for n in self.highlight_chain] + [
+            (self.active_provider, get_args(ProviderName))
+        ]:
+            valid = sorted({*self.providers, *extra})
+            if name not in valid:
+                raise ValueError(f"Unknown provider '{name}'. Valid names: {', '.join(valid)}")
+        return self
 
     def provider(self, name: str | None = None) -> ProviderSettings:
         """Return settings for ``name``, defaulting to the active provider."""

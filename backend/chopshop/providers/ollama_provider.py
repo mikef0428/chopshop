@@ -60,6 +60,10 @@ class OllamaProvider(LLMProvider):
         super().__init__(model, api_key=api_key, base_url=base_url or DEFAULT_BASE_URL)
 
     @property
+    def is_local(self) -> bool:
+        return True
+
+    @property
     def url(self) -> str:
         return (self.base_url or DEFAULT_BASE_URL).rstrip("/")
 

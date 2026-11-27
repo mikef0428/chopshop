@@ -7,6 +7,8 @@ from pathlib import Path
 
 import pytest
 from chopshop import config, paths
+from chopshop.config import ProviderSettings, Settings
+from pydantic import ValidationError
 
 
 def test_defaults_load_without_a_config_file() -> None:
@@ -141,3 +143,12 @@ def test_config_file_is_written_under_chopshop_home(chopshop_home: Path) -> None
 
     assert paths.config_path() == chopshop_home.resolve() / "config.json"
     assert paths.config_path().exists()
+
+
+def test_unknown_chain_name_is_rejected_on_load():
+    with pytest.raises(ValidationError, match="groq"):
+        Settings(highlight_chain=["nope"], providers={"groq": ProviderSettings(kind="openai")})
+
+
+def test_old_config_without_new_fields_is_unchanged():
+    assert Settings().highlight_chain == [] and Settings().provider("openai").kind == ""

@@ -8,7 +8,16 @@ shapes models actually emit.
 from __future__ import annotations
 
 import pytest
-from chopshop.providers import ClipCandidates, DetectionConfig, TranscriptWindow
+from chopshop.config import ProviderSettings, Settings
+from chopshop.providers import (
+    ClipCandidates,
+    DetectionConfig,
+    FallbackProvider,
+    OpenAIProvider,
+    TranscriptWindow,
+    build_chain,
+    build_provider,
+)
 from chopshop.providers.base import (
     LLMProvider,
     ProviderError,
@@ -217,3 +226,110 @@ class TestRegistry:
         provider = OpenAIProvider("llama-3.1", base_url="https://openrouter.ai/api/v1")
 
         assert provider.base_url == "https://openrouter.ai/api/v1"
+
+
+class Failing(LLMProvider):
+    requires_key = False
+
+    def __init__(self, name: str) -> None:
+        super().__init__("m")
+        self.name = name
+        self.calls = 0
+
+    async def _complete(self, system: str, user: str, config: DetectionConfig) -> str:
+        return VALID
+
+    async def health_check(self) -> ProviderStatus:
+        return ProviderStatus(name=self.name, available=False)
+
+    async def detect_highlights(self, window, config):
+        self.calls += 1
+        raise ProviderError(f"{self.name} is down", provider=self.name)
+
+
+class Working(Failing):
+    async def detect_highlights(self, window, config):
+        self.calls += 1
+        return ClipCandidates.model_validate(
+            {"clips": [{"start_word_index": 1, "end_word_index": 5}]}
+        )
+
+    async def health_check(self) -> ProviderStatus:
+        return ProviderStatus(name=self.name, available=True)
+
+
+class FailsOnce(Working):
+    async def detect_highlights(self, window, config):
+        if self.calls == 0:
+            return await Failing.detect_highlights(self, window, config)
+        return await super().detect_highlights(window, config)
+
+
+@pytest.fixture
+def config() -> DetectionConfig:
+    return DetectionConfig()
+
+
+@pytest.fixture
+def settings_with_chain() -> Settings:
+    return Settings(
+        highlight_chain=["groq", "ollama"],
+        providers={
+            "groq": ProviderSettings(
+                kind="openai", model="m", base_url="https://api.groq.com/openai/v1"
+            ),
+            "ollama": ProviderSettings(model="llama3.1:8b"),
+        },
+    )
+
+
+async def test_fallback_moves_to_next_avenue_on_error(window, config):
+    chain = FallbackProvider([Failing("free"), Working("paid")])
+    result = await chain.detect_highlights(window, config)
+    assert result.clips and chain.name == "paid"
+
+
+async def test_avenue_is_dropped_after_two_failures_in_a_row(window, config):
+    free, paid = Failing("free"), Working("paid")
+    chain = FallbackProvider([free, paid])
+    for _ in range(3):
+        await chain.detect_highlights(window, config)
+    assert free.calls == 2  # third window never tried it
+
+
+async def test_one_failure_does_not_drop_an_avenue(window, config):
+    flaky = FailsOnce("free")
+    chain = FallbackProvider([flaky, Working("paid")])
+    await chain.detect_highlights(window, config)
+    await chain.detect_highlights(window, config)
+    assert flaky.calls == 2 and chain.name == "free"
+
+
+async def test_all_avenues_failing_names_each_one(window, config):
+    chain = FallbackProvider([Failing("free"), Failing("paid")])
+    with pytest.raises(ProviderError) as err:
+        await chain.detect_highlights(window, config)
+    assert "free" in str(err.value) and "paid" in str(err.value)
+
+
+def test_build_chain_skips_avenue_without_a_key(settings_with_chain, monkeypatch):
+    monkeypatch.delenv("CHOPSHOP_GROQ_KEY", raising=False)
+    provider = build_chain(settings_with_chain)
+    assert provider.name == "ollama"
+
+
+def test_build_chain_with_two_usable_avenues_falls_back(settings_with_chain, monkeypatch):
+    monkeypatch.setenv("CHOPSHOP_GROQ_KEY", "k")
+    provider = build_chain(settings_with_chain)
+    assert isinstance(provider, FallbackProvider) and provider.name == "groq"
+    assert provider.is_local
+
+
+def test_named_provider_uses_its_kind_and_own_secret(settings_with_chain, monkeypatch):
+    monkeypatch.setenv("CHOPSHOP_GROQ_KEY", "k")
+    provider = build_provider("groq", settings_with_chain)
+    assert isinstance(provider, OpenAIProvider) and provider.api_key == "k"
+
+
+def test_job_provider_overrides_the_chain(settings_with_chain):
+    assert build_chain(settings_with_chain, first="ollama").name == "ollama"

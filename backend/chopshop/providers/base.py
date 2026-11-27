@@ -144,6 +144,11 @@ class LLMProvider(ABC):
         self.api_key = api_key
         self.base_url = base_url
 
+    @property
+    def is_local(self) -> bool:
+        """True when requests run on this machine (small windows, low concurrency)."""
+        return False
+
     # -- to implement ------------------------------------------------------
 
     @abstractmethod

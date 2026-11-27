@@ -161,8 +161,8 @@ def pipeline_result(chopshop_home):
     job = store.create_job(Job(id=new_id(), source_id=source.id, provider="scripted", settings={}))
 
     provider = ScriptedProvider()
-    original = runner_module.build_provider
-    runner_module.build_provider = lambda *args, **kwargs: provider
+    original = runner_module.build_chain
+    runner_module.build_chain = lambda *args, **kwargs: provider
 
     events: list = []
     try:
@@ -171,7 +171,7 @@ def pipeline_result(chopshop_home):
 
         clips = asyncio.run(pipeline_runner.run())
     finally:
-        runner_module.build_provider = original
+        runner_module.build_chain = original
 
     return {
         "source": source,
@@ -381,8 +381,8 @@ class TestResume:
         job = pipeline_result["job"]
 
         provider = ScriptedProvider()
-        original = runner_module.build_provider
-        runner_module.build_provider = lambda *args, **kwargs: provider
+        original = runner_module.build_chain
+        runner_module.build_chain = lambda *args, **kwargs: provider
         try:
             import asyncio
 
@@ -391,7 +391,7 @@ class TestResume:
             )
             asyncio.run(runner.run())
         finally:
-            runner_module.build_provider = original
+            runner_module.build_chain = original
 
         assert workspace.transcript.stat().st_mtime == transcript_mtime
         assert provider.calls == 0, "Highlight detection re-ran despite existing clips."
