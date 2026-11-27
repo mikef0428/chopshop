@@ -24,6 +24,11 @@ log = logging.getLogger(__name__)
 MAX_STRIKES = 2
 
 
+def _reason(exc: Exception) -> str:
+    text = str(exc).strip()
+    return (text.splitlines()[0] if text else type(exc).__name__)[:200]
+
+
 class FallbackProvider(LLMProvider):
     requires_key = False
 
@@ -65,17 +70,20 @@ class FallbackProvider(LLMProvider):
                 continue
             try:
                 result = await provider.detect_highlights(window, config)
-            except ProviderError as exc:
+            except Exception as exc:  # noqa: BLE001 - adapters may leak SDK/network errors
+                # (CancelledError is a BaseException and still propagates.)
                 self._strikes[id(provider)] += 1
-                failures.append(f"{provider.name}: {str(exc).splitlines()[0]}")
-                if self._strikes[id(provider)] >= MAX_STRIKES:
+                failures.append(f"{provider.name}: {_reason(exc)}")
+                # Never drop the last live avenue: it keeps being tried.
+                if self._strikes[id(provider)] >= MAX_STRIKES and len(self._live()) > 1:
                     self._dropped.add(id(provider))
                     log.warning("Avenue %s dropped after %d failures.", provider.name, MAX_STRIKES)
                 else:
                     log.warning("Avenue %s failed; trying the next one.", provider.name)
                 continue
-            self._strikes[id(provider)] = 0
-            self._served = provider
+            if id(provider) not in self._dropped:  # a late success must not un-drop
+                self._strikes[id(provider)] = 0
+                self._served = provider
             return result
         raise ProviderError(
             "Every clip-picking avenue failed: " + "; ".join(failures),

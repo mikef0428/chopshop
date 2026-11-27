@@ -7,6 +7,8 @@ shapes models actually emit.
 
 from __future__ import annotations
 
+import asyncio
+
 import pytest
 from chopshop.config import ProviderSettings, Settings
 from chopshop.providers import (
@@ -340,3 +342,128 @@ def test_empty_job_provider_uses_the_chain(settings_with_chain, monkeypatch):
     # The runner passes `job.provider or None`; "" must mean "use the chain".
     provider = build_chain(settings_with_chain, first="" or None)
     assert isinstance(provider, FallbackProvider)
+
+
+async def test_last_live_avenue_is_never_dropped(window, config):
+    free, paid = Failing("free"), Failing("paid")
+    chain = FallbackProvider([free, paid])
+    for _ in range(4):
+        with pytest.raises(ProviderError):
+            await chain.detect_highlights(window, config)
+    assert free.calls == 2  # dropped: the other avenue was still live
+    assert paid.calls == 4  # last live avenue keeps being tried
+
+
+async def test_concurrent_calls_drop_a_failing_avenue_consistently(window, config):
+    class SlowFailing(Failing):
+        async def detect_highlights(self, window, config):
+            await asyncio.sleep(0)
+            return await super().detect_highlights(window, config)
+
+    free, paid = SlowFailing("free"), Working("paid")
+    chain = FallbackProvider([free, paid])
+    results = await asyncio.gather(*(chain.detect_highlights(window, config) for _ in range(6)))
+    assert all(r.clips for r in results)
+    assert id(free) in chain._dropped and chain.name == "paid"
+
+
+async def test_late_success_does_not_undrop_an_avenue(window, config):
+    gate = asyncio.Event()
+
+    class Late(Working):
+        async def detect_highlights(self, window, config):
+            await gate.wait()
+            return await super().detect_highlights(window, config)
+
+    late, backup = Late("late"), Working("backup")
+    chain = FallbackProvider([late, backup])
+    pending = asyncio.ensure_future(chain.detect_highlights(window, config))
+    await asyncio.sleep(0)
+    chain._dropped.add(id(late))  # dropped by other windows while this one was in flight
+    gate.set()
+    await pending
+    assert id(late) in chain._dropped and chain.name == "backup"
+
+
+async def test_non_provider_errors_count_as_failures(window, config):
+    class Leaky(Failing):
+        async def detect_highlights(self, window, config):
+            self.calls += 1
+            raise ConnectionResetError("boom\nsecond line")
+
+    chain = FallbackProvider([Leaky("free"), Working("paid")])
+    assert (await chain.detect_highlights(window, config)).clips
+    assert chain.name == "paid"
+
+
+async def test_all_failing_message_keeps_first_line_and_is_capped(window, config):
+    class Wordy(Failing):
+        async def detect_highlights(self, window, config):
+            raise RuntimeError("x" * 500 + "\nsecret second line")
+
+    chain = FallbackProvider([Wordy("a"), Wordy("b")])
+    with pytest.raises(ProviderError) as err:
+        await chain.detect_highlights(window, config)
+    assert "secret second line" not in str(err.value) and "x" * 201 not in str(err.value)
+
+
+async def test_detect_loses_no_window_when_first_avenue_dies_midway(config):
+    from chopshop.pipeline import highlights
+    from chopshop.pipeline.highlights import build_windows
+    from chopshop.pipeline.transcript import Transcript, Word
+
+    words = [
+        Word(text="w" + ("." if i % 10 == 9 else ""), start=i * 0.5, end=i * 0.5 + 0.4)
+        for i in range(4000)
+    ]
+    transcript = Transcript(words=words)
+    windows = build_windows(transcript)
+    assert len(windows) >= 4
+    seen: list[int] = []
+
+    class DiesOnThird(Failing):
+        async def detect_highlights(self, window, config):
+            self.calls += 1
+            if self.calls >= 3:
+                raise ProviderError("rate limited", provider=self.name)
+            seen.append(window.first_word)
+            return _clip_in(window)
+
+    class Backup(Failing):
+        async def detect_highlights(self, window, config):
+            seen.append(window.first_word)
+            return _clip_in(window)
+
+    chain = FallbackProvider([DiesOnThird("free"), Backup("paid")])
+    clips = await highlights.detect(transcript, chain, config, job_id="j")
+
+    assert clips
+    assert sorted(seen) == sorted(w.first_word for w in windows)
+
+
+def _clip_in(window):
+    start = window.first_word + 10
+    return ClipCandidates.model_validate(
+        {"clips": [{"start_word_index": start, "end_word_index": start + 70, "score": 70}]}
+    )
+
+
+def test_single_avenue_without_a_key_names_it_and_the_hint(monkeypatch):
+    monkeypatch.delenv("CHOPSHOP_GROQ_KEY", raising=False)
+    settings = Settings(
+        highlight_chain=["groq"],
+        providers={"groq": ProviderSettings(kind="openai", base_url="https://api.groq.com/v1")},
+    )
+    with pytest.raises(ProviderError) as err:
+        build_chain(settings)
+    assert "groq" in str(err.value) and "set-secret" in str(err.value)
+
+
+def test_lookalike_hostname_is_not_treated_as_local(monkeypatch):
+    monkeypatch.delenv("CHOPSHOP_GROQ_KEY", raising=False)
+    settings = Settings(
+        highlight_chain=["groq"],
+        providers={"groq": ProviderSettings(kind="openai", base_url="https://localhost.evil.com/v1")},
+    )
+    with pytest.raises(ProviderError):
+        build_chain(settings)

@@ -8,6 +8,7 @@ Together, and any local OpenAI-compatible server.
 from __future__ import annotations
 
 import logging
+from urllib.parse import urlparse
 
 from ..config import Settings, get_secret
 from .anthropic_provider import AnthropicProvider
@@ -95,8 +96,7 @@ def _usable(provider: LLMProvider) -> bool:
     """Keyed adapters need a key, unless they point at a local server."""
     if not provider.requires_key or provider.api_key:
         return True
-    url = provider.base_url or ""
-    return "localhost" in url or "127.0.0.1" in url
+    return urlparse(provider.base_url or "").hostname in ("localhost", "127.0.0.1", "::1")
 
 
 def build_chain(settings: Settings | None = None, first: str | None = None) -> LLMProvider:
