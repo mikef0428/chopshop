@@ -466,7 +466,7 @@ def clip(
         Job(
             id=new_id(),
             source_id=source.id,
-            provider=settings.active_provider,
+            provider=provider,
             settings=settings.model_dump(mode="json"),
         )
     )

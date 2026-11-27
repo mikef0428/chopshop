@@ -61,7 +61,7 @@ async def create_job(payload: JobCreateIn) -> JobOut:
     job = Job(
         id=new_id(),
         source_id=source.id,
-        provider=settings.active_provider,
+        provider=payload.settings.provider or "",
         settings=settings.model_dump(mode="json"),
     )
     await asyncio.to_thread(store.create_job, job)

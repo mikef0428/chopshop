@@ -77,7 +77,7 @@ export function JobProgress() {
             <p className="numeric mt-2 text-xs text-ink-500">
               {formatDuration(job.source.duration_s)}
               {job.source.width ? ` · ${job.source.width}×${job.source.height}` : ''} ·{' '}
-              {job.provider}
+              {job.provider || 'auto'}
             </p>
           )}
         </div>

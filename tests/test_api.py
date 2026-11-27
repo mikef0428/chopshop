@@ -203,6 +203,13 @@ class TestJobs:
         assert fetched["status"] == "queued"
         assert fetched["source"]["title"] == "Test source"
 
+    def test_job_without_provider_override_stores_none(
+        self, client: TestClient, source: Source
+    ) -> None:
+        response = client.post("/api/jobs", json={"source_id": source.id})
+
+        assert response.json()["provider"] == ""
+
     def test_overrides_are_applied(self, client: TestClient, source: Source) -> None:
         response = client.post(
             "/api/jobs",

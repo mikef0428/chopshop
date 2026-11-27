@@ -333,3 +333,10 @@ def test_named_provider_uses_its_kind_and_own_secret(settings_with_chain, monkey
 
 def test_job_provider_overrides_the_chain(settings_with_chain):
     assert build_chain(settings_with_chain, first="ollama").name == "ollama"
+
+
+def test_empty_job_provider_uses_the_chain(settings_with_chain, monkeypatch):
+    monkeypatch.setenv("CHOPSHOP_GROQ_KEY", "k")
+    # The runner passes `job.provider or None`; "" must mean "use the chain".
+    provider = build_chain(settings_with_chain, first="" or None)
+    assert isinstance(provider, FallbackProvider)

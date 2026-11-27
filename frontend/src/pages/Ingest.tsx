@@ -385,7 +385,7 @@ function RecentJobs({ jobs }: { jobs: Job[] }) {
               <span className="numeric hidden text-xs text-ink-500 sm:block">
                 {job.source ? formatDuration(job.source.duration_s) : '—'}
               </span>
-              <span className="hidden text-xs text-ink-500 sm:block">{job.provider}</span>
+              <span className="hidden text-xs text-ink-500 sm:block">{job.provider || 'auto'}</span>
               <StatusTag job={job} />
             </a>
           </li>
