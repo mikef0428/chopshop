@@ -437,6 +437,7 @@ class PipelineRunner:
                 words=words,
                 style=style,
                 ratio=ratio,
+                headline=captions.headline_from(clip.title),
             )
 
             def clip_progress(fraction: float, i: int = index) -> None:

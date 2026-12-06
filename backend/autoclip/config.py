@@ -66,8 +66,8 @@ class WhisperSettings(BaseModel):
 
 
 class ClipSettings(BaseModel):
-    min_duration_s: float = 20.0
-    max_duration_s: float = 90.0
+    min_duration_s: float = 15.0
+    max_duration_s: float = 35.0
     max_clips: int = 10
 
 

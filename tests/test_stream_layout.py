@@ -97,3 +97,41 @@ def test_captions_sit_on_the_seam_and_the_card_shows_first() -> None:
     (card,) = subs.events
     assert card.style == captions.CARD_STYLE and card.start == 0
     assert card.end == captions.CARD_SECONDS * 1000 and "NO WAY" in card.text
+
+
+def test_headline_opens_the_clip_and_the_card_follows_it() -> None:
+    subs = captions.build_ass(
+        [],
+        captions.get_style("bold_pop"),
+        width=1080,
+        height=1920,
+        card="NO WAY",
+        headline="HE DID IT",
+    )
+
+    headline, card = subs.events
+    assert headline.style == captions.HEADLINE_STYLE and "HE DID IT" in headline.text
+    assert (headline.start, headline.end) == (0, captions.HEADLINE_SECONDS * 1000)
+    assert card.start == headline.end
+    assert card.end == (captions.HEADLINE_SECONDS + captions.CARD_SECONDS) * 1000
+
+
+def test_default_headline_is_the_title_in_caps_cut_at_a_word() -> None:
+    assert captions.headline_from("Speed deletes his save") == "SPEED DELETES HIS SAVE"
+    long = captions.headline_from("IShowSpeed Accidentally Deletes His GTA 6 Save File Forever")
+    assert long == "ISHOWSPEED ACCIDENTALLY DELETES HIS GTA"
+    assert captions.headline_from("  ") is None and captions.headline_from(None) is None
+
+
+def test_no_headline_event_without_a_headline() -> None:
+    subs = captions.build_ass(
+        [], captions.get_style("bold_pop"), width=1080, height=1920, headline=""
+    )
+    assert subs.events == [] and captions.HEADLINE_STYLE not in subs.styles
+
+
+def test_clip_length_defaults_target_short_form() -> None:
+    from autoclip.config import ClipSettings
+
+    clips = ClipSettings()
+    assert (clips.min_duration_s, clips.max_duration_s) == (15.0, 35.0)

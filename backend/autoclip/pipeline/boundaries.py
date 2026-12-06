@@ -63,8 +63,8 @@ def refine(
     end_word: int,
     *,
     silences: list[Silence] | None = None,
-    min_duration_s: float = 20.0,
-    max_duration_s: float = 90.0,
+    min_duration_s: float = 15.0,
+    max_duration_s: float = 35.0,
 ) -> Boundary | None:
     """Refine a proposed word range into a cuttable boundary.
 

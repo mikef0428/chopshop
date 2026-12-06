@@ -34,6 +34,8 @@ export function Review() {
   // Stream layout is for streamer recordings only, so it's opt-in per job.
   const [layout, setLayout] = useState<Layout>('standard')
   const [editingBoxes, setEditingBoxes] = useState(false)
+  // Hook headline edits per clip; an untouched clip uses the title-derived default.
+  const [headlines, setHeadlines] = useState<Record<string, string>>({})
   const [error, setError] = useState<Error | null>(null)
 
   useEffect(() => {
@@ -125,7 +127,7 @@ export function Review() {
     try {
       // The stream layout is a 9:16 stack, whatever ratio the clip is set to.
       const ratio = layout === 'stream' ? '9:16' : clip.ratio
-      await api.exportClip(clip.id, ratio, clip.caption_style, layout)
+      await api.exportClip(clip.id, ratio, clip.caption_style, layout, headlines[clip.id])
       patchClip(await api.getClip(clip.id))
     } catch (err) {
       setError(err as Error)
@@ -358,6 +360,24 @@ export function Review() {
                   )}
                 </div>
 
+                <div>
+                  <label className="eyebrow block border-b border-ink-800 pb-2" htmlFor="headline">
+                    Hook headline
+                  </label>
+                  <input
+                    id="headline"
+                    className="field mt-3 text-sm"
+                    maxLength={80}
+                    value={headlines[selected.id] ?? defaultHeadline(selected.title)}
+                    onChange={(e) =>
+                      setHeadlines((current) => ({ ...current, [selected.id]: e.target.value }))
+                    }
+                  />
+                  <p className="mt-2 text-xs leading-relaxed text-ink-500">
+                    Big text over the first 2.5 seconds, to stop the scroll. Clear it for none.
+                  </p>
+                </div>
+
                 <div className="border-t border-ink-800 pt-6">
                   <button
                     onClick={() => exportClip(selected)}
@@ -496,4 +516,10 @@ function EmptyState() {
       </p>
     </div>
   )
+}
+
+/** Mirrors the server's default: the title in caps, cut at a word to 40 characters. */
+function defaultHeadline(title: string): string {
+  const text = title.split(/\s+/).filter(Boolean).join(' ').toUpperCase()
+  return text.length > 40 ? text.slice(0, 40).replace(/\s+\S*$/, '') : text
 }

@@ -322,10 +322,17 @@ export const api = {
       body: JSON.stringify(patch),
     }),
 
-  exportClip: (clipId: string, ratio: string, style: string, layout: Layout = 'standard') =>
+  // headline: undefined lets the server derive it from the title; '' turns it off.
+  exportClip: (
+    clipId: string,
+    ratio: string,
+    style: string,
+    layout: Layout = 'standard',
+    headline?: string,
+  ) =>
     request<ExportRecord>(`/api/clips/${clipId}/export`, {
       method: 'POST',
-      body: JSON.stringify({ ratio, style, layout }),
+      body: JSON.stringify({ ratio, style, layout, headline }),
     }),
 
   getStreamLayout: (sourceId: string) =>

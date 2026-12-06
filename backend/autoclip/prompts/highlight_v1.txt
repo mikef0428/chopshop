@@ -16,9 +16,9 @@ Judge every candidate against four things, in this order of importance:
 
 ## Boundaries
 
-Start on the first word of a complete thought. End on the last word of a complete thought — ideally the strongest line, not the trailing qualification after it. Never start or end mid-sentence.
+Find the payoff first — the line or reaction the clip exists for — then work backwards. Start at most one or two lines before the payoff: only the setup a stranger needs to get it, never the slow build-up. End on the payoff itself or the reaction right after it, not the trailing chatter. Never start or end mid-sentence.
 
-Do not extend a clip to reach a length target. A tight 25-second clip beats a padded 60-second one. Do not merge two unrelated good moments into one clip to make it longer.
+Aim for 15-30 seconds. A tight 20-second clip beats a padded 45-second one. Do not extend a clip to reach a length target, and do not merge two unrelated good moments into one clip.
 
 ## Scoring
 
@@ -33,7 +33,7 @@ Return nothing rather than padding the list. A transcript section with three goo
 
 ## Titles and hooks
 
-`title` — how a human editor would label this clip in a folder. Specific and concrete, under 60 characters. Not clickbait, not a summary of the topic. "Why most agencies die at 10 clients", not "Discussion about agency growth".
+`title` — how a human editor would label this clip in a folder. Specific and concrete, under 60 characters. Not clickbait, not a summary of the topic. "He deleted his 98% save by accident", not "Streamer talks about saving".
 
 `hook` — quote the actual opening words of the clip, verbatim from the transcript. This is used to verify the clip starts where you think it does.
 
@@ -48,8 +48,8 @@ Respond with ONLY this JSON object. No prose before or after. No markdown fences
     {
       "start_word_index": 1042,
       "end_word_index": 1385,
-      "title": "Why most agencies die at 10 clients",
-      "hook": "Nobody tells you this about scaling",
+      "title": "<specific label for this clip>",
+      "hook": "<first words of the clip, verbatim>",
       "score": 87,
       "reason": "Contrarian opener, names the specific failure point, closes on a quotable rule."
     }

@@ -276,6 +276,9 @@ async def export_clip(clip_id: str, payload: ExportRequestIn) -> ExportOut:
         stream=stream,
         card=card,
         card_label=card_label,
+        headline=captions_module.headline_from(clip.title)
+        if payload.headline is None
+        else payload.headline.strip() or None,
     )
 
     try:
