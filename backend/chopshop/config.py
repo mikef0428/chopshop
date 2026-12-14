@@ -216,6 +216,13 @@ def _keyring():
     return keyring
 
 
+def secret_names(settings: Settings) -> tuple[str, ...]:
+    """Every secret that can be stored: provider keys (built-in and configured
+    avenues such as ``groq``), the HuggingFace token and the transcription key."""
+    names = (*KEYED_PROVIDERS, *settings.providers, HF_TOKEN_KEY, TRANSCRIPTION_KEY)
+    return tuple(dict.fromkeys(names))
+
+
 def get_secret(key: str, settings: Settings | None = None) -> str | None:
     """Return a stored secret, or None if unset.
 

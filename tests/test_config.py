@@ -152,3 +152,13 @@ def test_unknown_chain_name_is_rejected_on_load():
 
 def test_old_config_without_new_fields_is_unchanged():
     assert Settings().highlight_chain == [] and Settings().provider("openai").kind == ""
+
+
+def test_secret_names_cover_configured_avenues_and_transcription() -> None:
+    from chopshop.config import ProviderSettings, Settings, secret_names
+
+    settings = Settings()
+    settings.providers["groq"] = ProviderSettings(kind="openai", model="m")
+    names = secret_names(settings)
+    assert {"groq", "transcription", "huggingface_token", "anthropic"} <= set(names)
+    assert len(names) == len(set(names))

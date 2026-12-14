@@ -366,7 +366,7 @@ def config_set_secret(
     Prompting rather than accepting a flag keeps the secret out of your shell
     history and out of the process list.
     """
-    valid = (*config.KEYED_PROVIDERS, config.HF_TOKEN_KEY, config.TRANSCRIPTION_KEY)
+    valid = config.secret_names(config.load())
     if key not in valid:
         console.print(f"[red]Unknown secret '{key}'.[/red] Expected one of: {', '.join(valid)}")
         raise typer.Exit(2)
