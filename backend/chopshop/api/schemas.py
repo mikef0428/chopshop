@@ -240,6 +240,8 @@ class ExportRequestIn(BaseModel):
     write_srt: bool = False
     #: "stream" stacks the streamer's camera over the gameplay and adds a chat card.
     layout: Literal["standard", "stream"] = "standard"
+    #: Hook text over the first seconds. None derives it from the clip title; "" turns it off.
+    headline: str | None = Field(default=None, max_length=80)
 
 
 class BoxIO(BaseModel):

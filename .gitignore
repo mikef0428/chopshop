@@ -48,3 +48,6 @@ desktop.ini
 .env
 .env.*
 !.env.example
+
+# Daily Shorts to post (large videos, local only)
+posts/

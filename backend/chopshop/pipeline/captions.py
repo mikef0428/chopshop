@@ -251,6 +251,7 @@ def build_ass(
     seam_y: int | None = None,
     card: str | None = None,
     card_label: str = "LIVE CHAT",
+    headline: str | None = None,
 ) -> pysubs2.SSAFile:
     """Build an ASS subtitle file for a clip.
 
@@ -258,7 +259,8 @@ def build_ass(
     times become clip-relative ones. ``seam_y`` centres the captions on that
     line (the join in a stacked stream layout) instead of the style's spot.
     ``card`` adds a viewer message as a pop-up card for the first few seconds,
-    headed by ``card_label`` (where the message came from).
+    headed by ``card_label`` (where the message came from). ``headline`` is a
+    big hook line for the first seconds; the card follows it so they never overlap.
 
     Preconditions:
         words are in chronological order and carry start/end timings.
@@ -275,12 +277,22 @@ def build_ass(
         # Bottom-aligned, so lift the baseline to put one line's middle on the seam.
         ass_style.marginv = max(0, round(height - seam_y - ass_style.fontsize * 0.55))
     subs.styles[STYLE_NAME] = ass_style
+    card_start = 0
+    if headline:
+        subs.styles[HEADLINE_STYLE] = _headline_style(height=height, scale=scale)
+        card_start = int(HEADLINE_SECONDS * 1000)
+        subs.events.append(
+            pysubs2.SSAEvent(start=0, end=card_start, style=HEADLINE_STYLE, text=_escape(headline))
+        )
     if card:
         subs.styles[CARD_STYLE] = _card_style(height=height, scale=scale)
         label = r"{\fs" + str(round(height * 0.018)) + r"\c&H6BC8FF&\b1}" + card_label + r"{\r}\N"
         subs.events.append(
             pysubs2.SSAEvent(
-                start=0, end=int(CARD_SECONDS * 1000), style=CARD_STYLE, text=label + _escape(card)
+                start=card_start,
+                end=card_start + int(CARD_SECONDS * 1000),
+                style=CARD_STYLE,
+                text=label + _escape(card),
             )
         )
 
@@ -317,6 +329,35 @@ def _card_style(*, height: int, scale: float) -> pysubs2.SSAStyle:
     card.marginv = round(height * 0.045)
     card.marginl = card.marginr = round(height * 0.06)
     return card
+
+
+HEADLINE_STYLE = "Headline"
+#: The hook headline covers the scroll-or-stay moment, then gets out of the way.
+HEADLINE_SECONDS = 2.5
+_HEADLINE_MAX_CHARS = 40
+
+
+def headline_from(title: str | None) -> str | None:
+    """Default hook headline: the clip's title, upper-cased and cut at a word."""
+    text = " ".join((title or "").split()).upper()
+    if len(text) > _HEADLINE_MAX_CHARS:
+        text = text[:_HEADLINE_MAX_CHARS].rsplit(" ", 1)[0]
+    return text or None
+
+
+def _headline_style(*, height: int, scale: float) -> pysubs2.SSAStyle:
+    headline = pysubs2.SSAStyle()
+    headline.fontname = "Arial"
+    headline.fontsize = round(height * 0.05)
+    headline.bold = True
+    headline.primarycolor = hex_to_ass("#FFFFFF")
+    headline.outlinecolor = headline.backcolor = hex_to_ass("#000000")
+    headline.outline = 8 * scale
+    headline.shadow = 3 * scale
+    headline.alignment = pysubs2.Alignment.TOP_CENTER
+    headline.marginv = round(height * 0.08)
+    headline.marginl = headline.marginr = round(height * 0.04)
+    return headline
 
 
 def _escape(text: str) -> str:
@@ -423,6 +464,7 @@ def write_ass(
     seam_y: int | None = None,
     card: str | None = None,
     card_label: str = "LIVE CHAT",
+    headline: str | None = None,
 ) -> Path:
     """Render captions to an .ass file and return its path."""
     subs = build_ass(
@@ -434,6 +476,7 @@ def write_ass(
         seam_y=seam_y,
         card=card,
         card_label=card_label,
+        headline=headline,
     )
     path.parent.mkdir(parents=True, exist_ok=True)
     subs.save(str(path), encoding="utf-8")

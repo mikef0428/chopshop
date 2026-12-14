@@ -63,6 +63,8 @@ class ExportRequest:
     card: str | None = None
     #: Heading over the card: "LIVE CHAT" or "TOP COMMENT", whichever it came from.
     card_label: str = "LIVE CHAT"
+    #: Big hook text over the first seconds; None for no headline.
+    headline: str | None = None
 
     @property
     def duration_s(self) -> float:
@@ -295,7 +297,7 @@ def export_clip(
     fonts_name = "fonts"
     render_cwd: Path | None = None
 
-    if request.burn_captions and (request.words or request.card):
+    if request.burn_captions and (request.words or request.card or request.headline):
         ass_path = captions_module.write_ass(
             workspace / "captions.ass",
             request.words,
@@ -306,6 +308,7 @@ def export_clip(
             seam_y=stream_cam_height(request.stream.cam, out_w, out_h) if request.stream else None,
             card=request.card,
             card_label=request.card_label,
+            headline=request.headline,
         )
         render_cwd, subtitle_name, fonts_name = ffmpeg.relative_filter_workspace(
             ass_path, captions_module.FONT_DIR
