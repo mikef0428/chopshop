@@ -264,15 +264,23 @@ class PipelineRunner:
             self._finish_stage(stage)
             return transcript
 
+        from ..config import HF_TOKEN_KEY, TRANSCRIPTION_KEY, get_secret
+
         total = self.source.duration_s or 0.0
+        whisper = self.settings.whisper
+        # ponytail: names the first backend in the order; after a fallback the
+        # line still reads as the first one. Pass a callback if that confuses.
         self._emit(
             stage,
             0.0,
-            f"Loading Whisper '{self.settings.whisper.model}' (first use downloads it)",
+            f"Sending audio to {whisper.api_model} (hosted)"
+            if whisper.order[0] == "api"
+            else f"Loading Whisper '{whisper.model}' (first use downloads it)",
         )
-        transcript = transcribe.transcribe(
+        transcript = transcribe.transcribe_any(
             audio,
-            self.settings.whisper,
+            whisper,
+            api_key=get_secret(TRANSCRIPTION_KEY, self.settings),
             duration_s=self.source.duration_s,
             on_progress=self._stage_progress(
                 stage,
@@ -285,9 +293,7 @@ class PipelineRunner:
             cancelled=self._is_cancelled,
         )
 
-        if self.settings.whisper.diarization:
-            from ..config import HF_TOKEN_KEY, get_secret
-
+        if whisper.diarization:
             self._emit(stage, 0.95, "Identifying speakers")
             transcribe.diarize(audio, transcript, hf_token=get_secret(HF_TOKEN_KEY, self.settings))
 

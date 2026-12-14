@@ -41,6 +41,8 @@ KEYED_PROVIDERS: tuple[str, ...] = ("anthropic", "openai", "gemini")
 
 #: Extra secrets that aren't tied to a provider.
 HF_TOKEN_KEY = "huggingface_token"
+#: API key for the hosted transcription avenue (``whisper.api_base_url``).
+TRANSCRIPTION_KEY = "transcription"
 
 
 class ProviderSettings(BaseModel):
@@ -67,6 +69,11 @@ class WhisperSettings(BaseModel):
     #: Run WhisperX diarization to label words by speaker. Needs the
     #: ``diarization`` extra and a HuggingFace token.
     diarization: bool = False
+    #: Transcription avenues, tried in turn: "local" is faster-whisper on this
+    #: machine, "api" an OpenAI-compatible ``audio/transcriptions`` endpoint.
+    order: list[Literal["local", "api"]] = Field(default_factory=lambda: ["local"], min_length=1)
+    api_base_url: str = "https://api.groq.com/openai/v1"
+    api_model: str = "whisper-large-v3-turbo"
 
 
 class ClipSettings(BaseModel):
@@ -212,7 +219,8 @@ def _keyring():
 def get_secret(key: str, settings: Settings | None = None) -> str | None:
     """Return a stored secret, or None if unset.
 
-    ``key`` is a provider name for API keys, or :data:`HF_TOKEN_KEY`.
+    ``key`` is a provider name for API keys, :data:`HF_TOKEN_KEY`, or
+    :data:`TRANSCRIPTION_KEY`.
     """
     env_override = os.environ.get(f"CHOPSHOP_{key.upper()}_KEY")
     if env_override:

@@ -8,7 +8,7 @@ trim-handle snapping all derive from it.
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 
 from ..config import WhisperSettings
@@ -20,6 +20,14 @@ log = logging.getLogger(__name__)
 
 class TranscriptionError(RuntimeError):
     """Transcription could not be completed."""
+
+    def __init__(self, message: str, *, hint: str = "") -> None:
+        super().__init__(message)
+        self.hint = hint
+
+    def __str__(self) -> str:
+        base = super().__str__()
+        return f"{base}\n\n{self.hint}" if self.hint else base
 
 
 def resolve_compute(settings: WhisperSettings, gpu: GPUInfo | None = None) -> tuple[str, str]:
@@ -145,29 +153,47 @@ def transcribe(
         if cancelled is not None and cancelled():
             raise TranscriptionError("Transcription cancelled.")
 
-        first_word = len(transcript.words)
-        for word in getattr(segment, "words", None) or []:
-            text = (word.word or "").strip()
-            if not text:
-                continue
-            transcript.words.append(Word(text=text, start=float(word.start), end=float(word.end)))
-
-        # A segment with no word timings still carries text worth keeping for
-        # display, but it can't contribute to word-indexed clip boundaries.
-        last_word = max(first_word, len(transcript.words) - 1)
-        transcript.segments.append(
-            Segment(
-                text=(segment.text or "").strip(),
-                start=float(segment.start),
-                end=float(segment.end),
-                first_word=first_word,
-                last_word=last_word,
-            )
+        _add_segment(
+            transcript,
+            segment.text or "",
+            float(segment.start),
+            float(segment.end),
+            (
+                (w.word or "", float(w.start), float(w.end))
+                for w in getattr(segment, "words", None) or []
+            ),
         )
 
         if on_progress and total:
             on_progress(min(1.0, float(segment.end) / total))
 
+    return _finish(transcript, on_progress)
+
+
+def _add_segment(
+    transcript: Transcript,
+    text: str,
+    start: float,
+    end: float,
+    words: Iterable[tuple[str, float, float]],
+) -> None:
+    """Append one ASR segment and its ``(text, start, end)`` words."""
+    first_word = len(transcript.words)
+    for word_text, word_start, word_end in words:
+        word_text = word_text.strip()
+        if word_text:
+            transcript.words.append(Word(text=word_text, start=word_start, end=word_end))
+
+    # A segment with no word timings still carries text worth keeping for
+    # display, but it can't contribute to word-indexed clip boundaries.
+    last_word = max(first_word, len(transcript.words) - 1)
+    transcript.segments.append(
+        Segment(text=text.strip(), start=start, end=end, first_word=first_word, last_word=last_word)
+    )
+
+
+def _finish(transcript: Transcript, on_progress: Callable[[float], None] | None) -> Transcript:
+    """Shared tail of every backend: reject an empty result, report completion."""
     if not transcript.words:
         raise TranscriptionError(
             "No speech was detected in this audio. If the file really does contain "
@@ -182,6 +208,44 @@ def transcribe(
         "Transcribed %d words in %d segments.", len(transcript.words), len(transcript.segments)
     )
     return transcript
+
+
+def transcribe_any(
+    audio: Path,
+    settings: WhisperSettings,
+    *,
+    api_key: str | None,
+    duration_s: float | None = None,
+    on_progress: Callable[[float], None] | None = None,
+    cancelled: Callable[[], bool] | None = None,
+) -> Transcript:
+    """Transcribe with the first backend in ``settings.order`` that works."""
+    from . import transcribe_api
+
+    common = {"duration_s": duration_s, "on_progress": on_progress, "cancelled": cancelled}
+    failures: list[tuple[str, Exception]] = []
+    for backend in settings.order:
+        try:
+            if backend == "api":
+                return transcribe_api.transcribe_api(audio, settings, api_key=api_key, **common)
+            return transcribe(audio, settings, **common)
+        except Exception as exc:
+            # Not just TranscriptionError: a crash mid-decode (CUDA out of
+            # memory) is exactly what the next backend is there for. A cancel
+            # also surfaces as an error here and must not be routed around.
+            if cancelled is not None and cancelled():
+                raise
+            log.warning("Transcription backend '%s' failed: %s", backend, exc)
+            failures.append((backend, exc))
+
+    if len(failures) == 1:
+        # One backend configured: its own message and hint are the whole story.
+        raise failures[0][1]
+    raise TranscriptionError(
+        "Every transcription backend failed.\n"
+        + "\n".join(f"{backend}: {exc}" for backend, exc in failures),
+        hint="Check whisper.order in config.json.",
+    )
 
 
 # --------------------------------------------------------------------------
